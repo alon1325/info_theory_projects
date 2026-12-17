@@ -1,0 +1,10 @@
+# Results per iteration
+
+Sizes in bytes; originals are 65728 each. Every row passed a fresh-process round trip.
+
+| # | Change | Samp1 | Samp2 | Samp3 | Samp4 | Total | Gain | Max enc+dec |
+|---|---|---|---|---|---|---|---|---|
+| 0 | Baseline: adaptive order-0 + arithmetic coder | 41066 | 26913 | 61990 | 41201 | 171170 | - | 0.4s |
+| 1 | Context mixing (9 contexts + match model + SSE), text warm-up | 15239 | 21252 | 59957 | 35228 | 131676 | 23.1% | 5.0s |
+| 2 | Photon-count model for 16-bit detector data (Poisson rate, gain tracking, RLS) | 15239 | 20098 | 59957 | 35228 | 130522 | 0.9% | 5.0s |
+| 3 | Image model (online least-squares prediction + zero flag + mixed contexts) | 15239 | 20098 | 59957 | 33044 | 128338 | 1.7% | 4.8s |

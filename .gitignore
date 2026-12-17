@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+# course material, not ours to publish
+*.pdf
+Samp*.bin

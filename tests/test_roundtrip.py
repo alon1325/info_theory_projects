@@ -1,0 +1,90 @@
+"""Lossless tests. Usage: python tests/test_roundtrip.py [--full]   (--full adds 2^20-byte inputs)"""
+import os
+import random
+import re
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from decode import decode
+from encode import encode
+
+BANNED = r"^\s*(?:import|from)\s+(zlib|gzip|bz2|lzma|zipfile|tarfile|zstandard|brotli|numpy|compression)\b"
+
+
+def cases(full):
+    rnd = random.Random(1)
+    S = [open(os.path.join(ROOT, f"Samp{k}.bin"), "rb").read() for k in range(1, 5)]
+    yield "empty", b""
+    for b in (0, 65, 255):
+        yield f"one byte {b}", bytes([b])
+    for n in (2, 3, 4, 5, 7, 8, 9, 100, 191, 192, 193, 200, 4096):
+        yield f"zeros {n}", bytes(n)
+        yield f"random {n}", rnd.randbytes(n)
+    yield "ff", b"\xff" * 3000
+    yield "ramp", bytes(range(256)) * 12
+    yield "utf8", "שלום עולם, entropy! ".encode() * 60
+    for k, s in enumerate(S, 1):
+        yield f"Samp{k}", s
+        for n in (1, 127, 128, 192, 193, 200, 201, 1000, 5001):
+            yield f"Samp{k} first {n}", s[:n]
+        yield f"Samp{k} no header", s[192:9000]
+        yield f"Samp{k} odd shift", s[1001:7002]
+        for t in range(6):                       # damaged files must survive too
+            b = bytearray(s[: rnd.choice((600, 9000, 14000, 20000))])
+            for _ in range(rnd.choice((1, 5, 60))):
+                b[rnd.randrange(len(b))] = rnd.randrange(256)
+            yield f"Samp{k} damaged {t}", bytes(b)
+        b = bytearray(s)                          # damage deep inside the payload
+        for _ in range(4):
+            b[rnd.randrange(12000, len(b))] = rnd.randrange(256)
+        yield f"Samp{k} deep damage", bytes(b)
+    # photon-count codec: synthetic sources, odd sizes, out-of-range values
+    le = lambda vals: b"".join(min(65535, max(0, int(a))).to_bytes(2, "little") for a in vals)
+    for gain in (12.5, 48, 200):
+        k = [rnd.choice((0, 0, 1, 1, 2, 3)) for _ in range(6000)]
+        yield f"counts gain {gain}", le(a * gain + rnd.gauss(0, a) for a in k)
+        yield f"counts gain {gain} odd", b"x" + le(a * gain for a in k) + b"y"
+    yield "counts periodic", le((i % 100 // 25) * 50 for i in range(6000))
+    yield "counts constant rows", le((i % 8) * 100 for i in range(6000))
+    yield "counts small noise at 0", le(rnd.choice((0, 1, 2, 48, 96, 144, 1023)) for _ in range(6000))
+    yield "Samp2 one big value", S[1][:30001] + b"\x00\x50" + S[1][30003:50000]
+    # image codec: other widths, extreme values, cut rows
+    import math
+    for w in (17, 100, 777):
+        img = [128 + 90 * math.sin(i % w * 6.3 / w) + 25 * math.sin(i // w / 5) for i in range(20011)]
+        yield f"image width {w}", bytes(min(255, max(0, int(a + rnd.gauss(0, 4)))) for a in img)
+        yield f"image width {w} clipped", bytes(min(255, max(0, int(a * 3 - 250))) for a in img)
+    yield "Samp4 cut mid-row", S[3][:33333]
+    yield "Samp4 without TIFF header", S[3][200:40000]
+    yield "mixed", S[0][:4000] + S[2][192:30000] + S[3][:9000] + S[1][:9001]
+    if full:
+        M = 1 << 20
+        yield "1MiB random", rnd.randbytes(M)
+        yield "1MiB zeros", bytes(M)
+        for k, s in enumerate(S, 1):
+            yield f"1MiB of Samp{k}", (s * 17)[:M]
+
+
+def main():
+    for d, _, fs in os.walk(os.path.join(ROOT, "hujicomp")):
+        for f in fs:
+            if f.endswith(".py"):
+                assert not re.search(BANNED, open(os.path.join(d, f), encoding="utf8").read(), re.M), f"banned import in {f}"
+    full, bad, n = "--full" in sys.argv, 0, 0
+    for name, x in cases(full):
+        t = time.perf_counter()
+        y = encode(x)
+        t1 = time.perf_counter()
+        ok = decode(y) == x and len(y) <= len(x) + 1
+        t2 = time.perf_counter()
+        n += 1
+        bad += not ok
+        if not ok or len(x) >= 1 << 20:
+            print("ok  " if ok else "FAIL", name, len(x), "->", len(y), f"enc {t1-t:.1f}s dec {t2-t1:.1f}s", flush=True)
+    print(f"{n - bad}/{n} round-trip cases passed")
+    sys.exit(bool(bad))
+
+
+main()
