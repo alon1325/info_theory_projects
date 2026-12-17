@@ -1,6 +1,6 @@
 # Lossless Compression Project (Elements of Information Theory 26-27, HUJI)
 
-Project by a team of three. Goal: the smallest total `len(encode(x))` on `Samp1..4.bin`, with code every team member can fully explain.
+Project by a team of two. Goal: the smallest total `len(encode(x))` on `Samp1..4.bin`, with code every team member can fully explain.
 Deadline: **21 Dec 2026, 23:59**, no extensions.
 
 ## Hard rules (from the course)
