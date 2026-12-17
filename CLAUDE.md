@@ -45,6 +45,6 @@ that list to stay empty on normal inputs, so the fallback never hides a bug.
 7. Before submitting: `python tools/make_submission.py`, which rebuilds and checks `lengths.txt` and `submission/project.zip`.
 8. Then run `python tests/test_files.py FOLDER ...` to test that ZIP on real files of many types.
 
-Names and ID numbers live in `members.txt` and `submission/` only: both are ignored by git, because the repository is public.
+Names and ID numbers live in `names.txt` and `submission/` only: both are ignored by git, because the repository is public.
 Never report a size that has not passed a round trip.
 Commit and push to `origin/main` after each iteration that passes its tests (requested by the author). Never push failing code.

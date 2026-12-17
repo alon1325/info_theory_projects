@@ -1,6 +1,6 @@
 """Build submission/project.zip and the same files unpacked in submission/project.
 
-The ZIP is checked in a clean folder with fresh Python processes. members.txt is added if it exists;
+The ZIP is checked in a clean folder with fresh Python processes. names.txt is added if it exists;
 it is kept out of git because it holds personal details.
 
 zipfile is used only to package the submission; it is not part of the submitted code.
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
     folder = os.path.join(ROOT, "submission")
     os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, "project.zip")
-    extra = [f for f in ("members.txt",) if os.path.exists(os.path.join(ROOT, f))]
+    extra = [f for f in ("names.txt",) if os.path.exists(os.path.join(ROOT, f))]
     package = sorted(f for f in os.listdir(os.path.join(ROOT, "hujicomp")) if f.endswith(".py"))
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for name in ["encode.py", "decode.py", "lengths.txt"] + extra + ["hujicomp/" + f for f in package]:
