@@ -12,3 +12,4 @@ Times are encode + decode of the slowest file, normalised to the development lap
 | 4 | JPEG recompression (DCT coefficient model) + TIFF tile tables | 15239 | 20098 | 44428 | 33044 | 112809 | 12.1% | 3.8s |
 | 5 | Built-in priors: MATLAB header template, larger text warm-up | 15004 | 20007 | 44356 | 32954 | 112321 | 0.4% | 4.7s |
 | 6 | Tuning and simplification, fallback to the general model | 14970 | 20007 | 44308 | 32914 | 112199 | 0.1% | 4.0s |
+| 7 | Non-image data goes to the general model (minimum row width, short trial) | 14970 | 20007 | 44308 | 32914 | 112199 | 0.0% | 4.1s |

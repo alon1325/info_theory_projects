@@ -23,7 +23,7 @@ K = 0x9E3779B97F4A7C15
 
 
 def find_width(data):
-    """Row width = lag (16..4096) at which the pixels correlate best; 0 if it is not an image."""
+    """Row width = lag (64..4096) at which the pixels correlate best; 0 if it is not an image."""
     n = len(data)
     if n < 8192:
         return 0
@@ -48,7 +48,9 @@ def find_width(data):
     while lag + 1 < len(c) and c[lag + 1] > c[lag]:
         lag += 1
     ordered = sorted(c)
-    return lag + 16 if best > 0.4 and best > ordered[len(c) // 2] + 0.15 else 0
+    lag += 16
+    # a shorter period is a record structure (tables, icons, program code), not rows of an image
+    return lag if lag >= 64 and best > 0.4 and best > ordered[len(c) // 2] + 0.15 else 0
 
 
 def _bisection(centre):

@@ -88,9 +88,25 @@ def try_pulse(data):
     return encode_pulse(data, found) if found else None
 
 
+TRIAL = 8192                    # bytes used to compare the image model with the general model
+
+
 def try_image(data):
+    """The image model, unless the data only looks like an image.
+
+    A TIFF header declares an image, so it is trusted. Otherwise periodic data (icons, fonts, tables)
+    can look like rows of pixels, so both models first code a short piece from the middle.
+    """
     found = detect_image(data)
-    return encode_image(data, found) if found else None
+    if not found:
+        return None
+    off, width, centre = found
+    if data[mat_header_size(data):][:4] != b"II*\0":
+        start = off + (len(data) - off - TRIAL) // 2 // width * width
+        piece = data[start:start + TRIAL]
+        if len(cm.run(piece, len(piece), False, False)) <= len(image.run(piece, len(piece), width, centre)):
+            return None
+    return encode_image(data, found)
 
 
 def general(data):

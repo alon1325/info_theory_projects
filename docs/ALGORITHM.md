@@ -32,6 +32,9 @@ the final probability is the average of both.
 Order of the tests: JPEG scans, text, photon counts, image, otherwise general binary. The choice depends only on the structure
 of the data, never on a file name. One byte tells the decoder which model was used.
 
+The image model runs directly only when a TIFF header declares an image. Other data that looks like rows of pixels (icons and
+fonts often do) is first tried on an 8 KB piece with both the image and the general model, and the smaller result decides.
+
 Special models are attempts. If one raises an error, or does worse than a memoryless code, the general model takes over. If
 nothing helps, the input is stored raw with 1 extra byte, because no code can shrink every input (counting argument).
 Inputs of 200,000 bytes or more use a lighter model (`light.py`) to bound the running time.

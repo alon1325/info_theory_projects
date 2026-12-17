@@ -1,6 +1,6 @@
 # Lossless Compression Project (Elements of Information Theory 26-27, HUJI)
 
-Solo project. Goal: the smallest total `len(encode(x))` on `Samp1..4.bin`, with code the author can fully explain.
+Project by a team of three. Goal: the smallest total `len(encode(x))` on `Samp1..4.bin`, with code every team member can fully explain.
 Deadline: **21 Dec 2026, 23:59**, no extensions.
 
 ## Hard rules (from the course)
@@ -42,7 +42,9 @@ that list to stay empty on normal inputs, so the fallback never hides a bug.
 4. Run `python tools/bench.py "what changed"`: checks round trip in a fresh process, times both directions, appends to `RESULTS.md`.
 5. Report bytes per sample, the gain over the previous iteration and the time. Revert changes that do not pay.
 6. After changing a model, run `python tools/ablation.py` and remove ideas that no longer pay.
-7. Before submitting: `python tools/make_submission.py`, which rebuilds and checks `lengths.txt` and `project.zip`.
+7. Before submitting: `python tools/make_submission.py`, which rebuilds and checks `lengths.txt` and `submission/project.zip`.
+8. Then run `python tests/test_files.py FOLDER ...` to test that ZIP on real files of many types.
 
+Names and ID numbers live in `members.txt` and `submission/` only: both are ignored by git, because the repository is public.
 Never report a size that has not passed a round trip.
 Commit and push to `origin/main` after each iteration that passes its tests (requested by the author). Never push failing code.

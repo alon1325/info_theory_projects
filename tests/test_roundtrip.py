@@ -67,6 +67,13 @@ def cases(full):
         img = [128 + 90 * math.sin(i % w * 6.3 / w) + 25 * math.sin(i // w / 5) for i in range(20011)]
         yield f"image width {w}", bytes(min(255, max(0, int(a + rnd.gauss(0, 4)))) for a in img)
         yield f"image width {w} clipped", bytes(min(255, max(0, int(a * 3 - 250))) for a in img)
+    for size in (40, 128, 300):                    # periodic records that are not an image
+        record = rnd.randbytes(size)
+        yield f"records of {size}", b"".join(record[:-2] + i.to_bytes(2, "little") for i in range(12000 // size + 70))
+    ramp = [min(255, max(0, int(120 + 80 * math.sin(i % 400 / 60) + 30 * math.sin(i // 400 / 9) + rnd.gauss(0, 6))))
+            for i in range(40000)]
+    yield "undeclared image", bytes(ramp)
+    yield "declared image", b"II*\0" + (8 + 40000).to_bytes(4, "little") + bytes(ramp)
     yield "Samp4 cut mid-row", S[3][:33333]
     yield "Samp4 without TIFF header", S[3][200:40000]
     # JPEG codec: cuts at many places, flipped bits in headers, tables and scans, several images
