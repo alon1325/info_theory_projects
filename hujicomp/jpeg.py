@@ -233,7 +233,7 @@ class Model:
                 if places > remaining:
                     nonzero = bit(src[k] != 0 if src else 0, 128 + (k + 64 * kind),
                                   (k * 64 + rq) * 4 + c << 7,
-                                  ((k * 10 + nc) * 10 + inner) * 4 + c << 7,
+                                  (k * 10 + inner) * 4 + c << 7,
                                   ((k * 10 + pc) * 8 + density) * 4 + c << 7)
                     if not nonzero:
                         k += 1
@@ -242,7 +242,7 @@ class Model:
                 value = src[k] if src else 0
                 mag = value if value > 0 else -value
                 # size: is it more than 1, 2, 3, 4? then the rest as a number
-                c0 = ((k * 10 + nc) * 10 + inner) * 2 + kind << 7
+                c0 = (k * 10 + inner) * 2 + kind << 7
                 c1 = ((nc * 10 + pc) * 10 + inner) * 2 + kind << 7
                 c2 = (k * 32 + rq) * 4 + c << 7
                 sel = 256 + kind + (24 if k < 6 else 48 if k < 15 else 0)

@@ -102,12 +102,47 @@ def cases(full):
             yield f"1MiB of Samp{k}", (s * 17)[:M]
 
 
+def fallback_tests():
+    """Break every special model on purpose: the result must stay lossless and use another model."""
+    from hujicomp import container as c
+    S = {c.JPEG: 3, c.PULSE: 2, c.IMAGE: 4}
+    targets = {c.JPEG: (c.jpeg_file, "encode"), c.PULSE: (c.pulse, "run"), c.IMAGE: (c.image, "run")}
+
+    def boom(*a, **k):
+        raise ZeroDivisionError("injected")
+
+    bad = 0
+    for mode, (module, name) in targets.items():
+        x = open(os.path.join(ROOT, f"Samp{S[mode]}.bin"), "rb").read()
+        real = getattr(module, name)
+        for kind, fake in (("error", boom), ("huge output", lambda *a, **k: bytes(70000))):
+            c.failures.clear()
+            setattr(module, name, fake)
+            try:
+                y = encode(x)
+            finally:
+                setattr(module, name, real)
+            used = y[0] & 0x3F
+            ok = used not in (mode, c.RAW) and decode(y) == x and bool(c.failures) == (kind == "error")
+            print("ok  " if ok else "FAIL", f"fallback: mode {mode} {kind} -> mode {used}, {len(y)} bytes", flush=True)
+            bad += not ok
+    real, c.cm.run = c.cm.run, boom                  # even the general model fails -> raw copy
+    try:
+        y = encode(b"some text " * 50)
+    finally:
+        c.cm.run = real
+    bad += not (y[0] == c.RAW and decode(y) == b"some text " * 50)
+    c.failures.clear()
+    return bad
+
+
 def main():
     for d, _, fs in os.walk(os.path.join(ROOT, "hujicomp")):
         for f in fs:
             if f.endswith(".py"):
                 assert not re.search(BANNED, open(os.path.join(d, f), encoding="utf8").read(), re.M), f"banned import in {f}"
-    full, bad, n = "--full" in sys.argv, 0, 0
+    from hujicomp import container
+    full, bad, n = "--full" in sys.argv, fallback_tests(), 0
     for name, x in cases(full):
         t = time.perf_counter()
         y = encode(x)
@@ -118,7 +153,8 @@ def main():
         bad += not ok
         if not ok or len(x) >= 1 << 20:
             print("ok  " if ok else "FAIL", name, len(x), "->", len(y), f"enc {t1-t:.1f}s dec {t2-t1:.1f}s", flush=True)
-    print(f"{n - bad}/{n} round-trip cases passed")
+    print(f"{n} round-trip cases, {bad} problems, hidden model errors: {container.failures or 'none'}")
+    bad += len(container.failures)                   # a special model must not fail silently on these inputs
     sys.exit(bool(bad))
 
 

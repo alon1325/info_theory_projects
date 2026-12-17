@@ -3,6 +3,8 @@
 The mode byte also says whether a standard MATLAB header was replaced by its time stamp and
 whether the remaining length is 2^16 (the usual case for our files, then it is not stored).
 """
+import math
+
 from . import cm, image, jpeg_file, light, pulse
 from .priors import MAT_SIZE, mat_header, parse_mat_header
 from .varint import get_varint, put_varint
@@ -76,23 +78,61 @@ def decode_image(enc, pos, size):
             + image.run(None, size - off, width, centre, enc[pos + hlen:]))
 
 
-def choose(data):
-    """Pick the source model from the structure of the data; returns (mode, payload)."""
-    n = len(data)
-    if n >= LIGHT_FROM:
-        return LIGHT, light.run(data, n, False)
+def try_jpeg(data):
     scans = jpeg_file.find_scans(data)
-    if scans:
-        return JPEG, jpeg_file.encode(data, scans, mat_header_size(data))
-    if looks_like_text(data):
-        return TEXT, cm.run(data, n, False, True)
+    return jpeg_file.encode(data, scans, mat_header_size(data)) if scans else None
+
+
+def try_pulse(data):
     found = pulse.detect(data, mat_header_size(data))
-    if found:
-        return PULSE, encode_pulse(data, found)
+    return encode_pulse(data, found) if found else None
+
+
+def try_image(data):
     found = detect_image(data)
-    if found:
-        return IMAGE, encode_image(data, found)
-    return BINARY, cm.run(data, n, False, False)
+    return encode_image(data, found) if found else None
+
+
+def general(data):
+    """Context mixing works for any data; text gets its own prior."""
+    text = looks_like_text(data)
+    return TEXT if text else BINARY, cm.run(data, len(data), False, text)
+
+
+def order0_size(data):
+    """Size in bytes an ideal memoryless code would need: n * H(empirical distribution) / 8."""
+    n = len(data)
+    counts = [data.count(c) for c in range(256)]
+    return sum(c * math.log2(n / c) for c in counts if c) / 8
+
+
+failures = []                   # errors of special models in this process, for the tests
+
+
+def choose(data):
+    """Pick the source model from the structure of the data; returns (mode, payload).
+
+    A special model is only an attempt. If it raises an error, the next model is tried, and the
+    general model is the last one. If its result is not even better than a memoryless code, it
+    misjudged the data, so the general model runs too and the smaller result wins.
+    """
+    if len(data) >= LIGHT_FROM:
+        return LIGHT, light.run(data, len(data), False)
+    attempts = [(JPEG, try_jpeg)]
+    if not looks_like_text(data):
+        attempts += [(PULSE, try_pulse), (IMAGE, try_image)]
+    for mode, attempt in attempts:
+        try:
+            payload = attempt(data)
+        except Exception as error:
+            failures.append((mode, repr(error)))
+            continue
+        if payload is None:
+            continue
+        if len(payload) >= order0_size(data):
+            return min((mode, payload), general(data), key=lambda r: len(r[1]))
+        return mode, payload
+    return general(data)
 
 
 def compress(data):
@@ -107,7 +147,11 @@ def compress(data):
         flags |= IS_64K
     else:
         prefix += put_varint(n)
-    mode, payload = choose(body)
+    try:
+        mode, payload = choose(body)
+    except Exception as error:                       # last resort: store the input as it is
+        failures.append((RAW, repr(error)))
+        return bytes([RAW]) + data
     out = bytes([mode | flags]) + prefix + payload
     return out if len(out) <= len(data) else bytes([RAW]) + data
 

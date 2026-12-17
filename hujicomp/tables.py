@@ -21,9 +21,9 @@ def _build_states():
     """Each context slot is one byte: the index of a pair (zeros seen, ones seen).
 
     Large counts are bounded, and seeing a bit shrinks a large opposite count, so
-    recent data weighs more. Keeps 210 pairs, hence a state fits in a byte.
+    recent data weighs more. Keeps 252 pairs, hence a state fits in a byte.
     """
-    bound = {0: 44, 1: 40, 2: 14, 3: 8, 4: 6, 5: 5}
+    bound = {0: 44, 1: 40, 2: 24, 3: 14, 4: 9, 5: 7}
     pairs = [(0, 0)] + [(a, b) for a in range(45) for b in range(45)
                         if a + b and max(a, b) <= bound.get(min(a, b), -1)]
     index = {s: i for i, s in enumerate(pairs)}
@@ -90,7 +90,7 @@ _GROUPS = (b"\n |[]{}=*:;#'\"<>/&.,!?()-_+%$@~^`\\0123456789ABCDEFGHIJKLMNOPQRST
 def text_tree(reference):
     """Tree for text: punctuation, digits, capitals, vowels and consonants are grouped."""
     order = list(_GROUPS) + [c for c in range(256) if c not in _GROUPS]
-    return make_tree(order, [round((reference.count(c) + 0.3) ** 0.5, 6) for c in range(256)])
+    return make_tree(order, [round((reference.count(c) + 0.3) ** 0.6, 6) for c in range(256)])
 
 
 def flat_tree():

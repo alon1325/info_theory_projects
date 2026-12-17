@@ -30,13 +30,19 @@ Deadline: **21 Dec 2026, 23:59**, no extensions.
 2. **JPEG recompression**: undo Huffman coding, model the DCT coefficients, rebuild the identical bitstream.
 3. **Source-specific predictive modelling**: 2-D neighbourhood contexts for images; pulse count + residual for detector data.
 
+## Safety net
+Special models (JPEG, pulse, image) are attempts. On an error, or a result worse than a memoryless code, `container.choose`
+falls back to the general model, and finally to a raw copy. Errors are recorded in `container.failures`; the tests require
+that list to stay empty on normal inputs, so the fallback never hides a bug.
+
 ## Workflow: one big change per iteration
 1. State the hypothesis and expected gain in bits.
 2. Make the change.
 3. Run `python tests/test_roundtrip.py` (must pass).
 4. Run `python tools/bench.py "what changed"`: checks round trip in a fresh process, times both directions, appends to `RESULTS.md`.
 5. Report bytes per sample, the gain over the previous iteration and the time. Revert changes that do not pay.
-6. Before submitting: `python tools/make_submission.py`, which rebuilds and checks `lengths.txt` and `project.zip`.
+6. After changing a model, run `python tools/ablation.py` and remove ideas that no longer pay.
+7. Before submitting: `python tools/make_submission.py`, which rebuilds and checks `lengths.txt` and `project.zip`.
 
 Never report a size that has not passed a round trip.
 Commit and push to `origin/main` after each iteration that passes its tests (requested by the author). Never push failing code.

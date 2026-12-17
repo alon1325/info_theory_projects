@@ -5,7 +5,7 @@ For every pixel:
   2. code "is it zero?" separately, because sensors clip dark noise to exactly 0;
   3. code the value by bisection. At each step the probability is a logistic mix of
      - a logistic bell curve around the prediction, as wide as the recent errors near this pixel,
-     - four count-based contexts (prediction; left and upper pixel together; each of them alone),
+     - three count-based contexts (prediction; left and upper pixel together; left pixel alone),
      followed by SSE, as in cm.py.
 """
 from operator import mul
@@ -96,13 +96,13 @@ def run(data, n, width, centre, src=None):
     spread = [0.6 * 1.18 ** i * 0.6 + 0.5 for i in range(40)]
 
     prior = state_prior(0.4)
-    X = [[stretch(p) for p in prior] for _ in range(4)]
-    H = [[0] * (2 * NS) for _ in range(4)]
-    X0, X1, X2, X3 = X
-    H0, H1, H2, H3 = H
-    T0, T1, T2, T3 = [bytearray(1 << BITS) for _ in range(4)]
+    X = [[stretch(p) for p in prior] for _ in range(3)]
+    H = [[0] * (2 * NS) for _ in range(3)]
+    X0, X1, X2 = X
+    H0, H1, H2 = H
+    T0, T1, T2 = [bytearray(1 << BITS) for _ in range(3)]
     nodehash = [(i + 1) * 0x9E3779B1 >> 7 & MASK for i in range(256)]
-    mix = [[1.0, 0.1, 0.1, 0.1, 0.1, 0.0] for _ in range(256)]
+    mix = [[1.0, 0.1, 0.1, 0.1, 0.0] for _ in range(256)]
     sse = [sq[int((i - 16) * 85 + 2048)] if 0 < i < 32 else sq[0 if i == 0 else 4095] for i in range(33)] * 256
     zmix = [[0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] for _ in range(2)]
     zp1, zn1 = [0.13] * 2048, [0] * 2048
@@ -155,12 +155,11 @@ def run(data, n, width, centre, src=None):
         base = 2048 - (mu + 0.5) * scale
         low, high = 0.0, 1.0                 # bell-curve probability below the interval / below its end
         if last:
-            h0, h1, h2, h3 = 1 << 20, 2 << 20, 3 << 20, 1 << 21
+            h0, h1, h2 = 1 << 20, 2 << 20, 3 << 20
         else:
             h0 = (imu + 1) * K >> 30 & MASK
             h1 = (w // 3 << 8 | nn // 3) * K + 77 >> 30 & MASK
             h2 = w << 8
-            h3 = nn << 8
         node = 0
         while node < 1000:
             s = split[node]
@@ -170,12 +169,12 @@ def run(data, n, width, centre, src=None):
             p = (high - mid) / d if d > 1e-9 else 0.5
             xp = st[int(p * 4095) if 0 < p < 1 else 0 if p <= 0 else 4095]
             h = nodehash[node]
-            i0 = h0 ^ h; i1 = h1 ^ h; i2 = h2 | node; i3 = h3 | node
-            s0 = T0[i0]; s1 = T1[i1]; s2 = T2[i2]; s3 = T3[i3]
-            x0 = X0[s0]; x1 = X1[s1]; x2 = X2[s2]; x3 = X3[s3]
+            i0 = h0 ^ h; i1 = h1 ^ h; i2 = h2 | node
+            s0 = T0[i0]; s1 = T1[i1]; s2 = T2[i2]
+            x0 = X0[s0]; x1 = X1[s1]; x2 = X2[s2]
             m = mix[node]
-            mp, m0, m1, m2, m3, mb = m
-            z = mp * xp + m0 * x0 + m1 * x1 + m2 * x2 + m3 * x3 + mb * 0.3
+            mp, m0, m1, m2, mb = m
+            z = mp * xp + m0 * x0 + m1 * x1 + m2 * x2 + mb * 0.3
             if z > 7.99:
                 y = 31.98
                 if z > 11.9:
@@ -193,18 +192,18 @@ def run(data, n, width, centre, src=None):
             bit = code(v >= s, (p + sse[j] * (1.0 - y) + sse[j + 1] * y) * 0.5)
             if y > 0.5:
                 j += 1
-            e = (bit - p) * 0.003
-            m[:] = (mp + e * xp, m0 + e * x0, m1 + e * x1, m2 + e * x2, m3 + e * x3, mb + e * 0.3)
+            e = (bit - p) * 0.004
+            m[:] = (mp + e * xp, m0 + e * x0, m1 + e * x1, m2 + e * x2, mb + e * 0.3)
             if bit:
                 sse[j] += (1.0 - sse[j]) * 0.015
-                T0[i0] = nex1[s0]; T1[i1] = nex1[s1]; T2[i2] = nex1[s2]; T3[i3] = nex1[s3]
-                H0[s0 + NS] += 1; H1[s1 + NS] += 1; H2[s2 + NS] += 1; H3[s3 + NS] += 1
+                T0[i0] = nex1[s0]; T1[i1] = nex1[s1]; T2[i2] = nex1[s2]
+                H0[s0 + NS] += 1; H1[s1 + NS] += 1; H2[s2 + NS] += 1
                 low = mid
                 node = child[node + node + 1]
             else:
                 sse[j] -= sse[j] * 0.015
-                T0[i0] = nex0[s0]; T1[i1] = nex0[s1]; T2[i2] = nex0[s2]; T3[i3] = nex0[s3]
-                H0[s0] += 1; H1[s1] += 1; H2[s2] += 1; H3[s3] += 1
+                T0[i0] = nex0[s0]; T1[i1] = nex0[s1]; T2[i2] = nex0[s2]
+                H0[s0] += 1; H1[s1] += 1; H2[s2] += 1
                 high = mid
                 node = child[node + node]
         v = node - 1000
@@ -217,7 +216,7 @@ def run(data, n, width, centre, src=None):
             est[i] = mu
             continue
         est[i] = float(v)
-        spread[q] += (a * 0.6 - spread[q]) * 0.01
+        spread[q] += (a * 0.65 - spread[q]) * 0.01
         if spread[q] < 0.2:
             spread[q] = 0.2
         if i % 6 == 0:                       # recursive least squares, every 6th pixel for speed
