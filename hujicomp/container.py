@@ -1,28 +1,9 @@
 """File container: 1 mode byte, a length varint, then the payload of the chosen codec."""
-from . import cm, image, light, pulse
+from . import cm, image, jpeg_file, light, pulse
+from .varint import get_varint, put_varint
 
-RAW, LIGHT, BINARY, TEXT, PULSE, IMAGE = range(6)
+RAW, LIGHT, BINARY, TEXT, PULSE, IMAGE, JPEG = range(7)
 LIGHT_FROM = 200_000            # inputs at least this long use the lighter model
-
-
-def put_varint(v):
-    out = bytearray()
-    while v > 127:
-        out.append(v & 127 | 128)
-        v >>= 7
-    out.append(v)
-    return bytes(out)
-
-
-def get_varint(buf, pos):
-    v = shift = 0
-    while True:
-        b = buf[pos]
-        pos += 1
-        v |= (b & 127) << shift
-        shift += 7
-        if b < 128:
-            return v, pos
 
 
 def looks_like_text(data):
@@ -89,23 +70,30 @@ def decode_image(enc, pos, size):
             + image.run(None, size - off, width, centre, enc[pos + hlen:]))
 
 
+def choose(data):
+    """Pick the source model from the structure of the data; returns (mode, payload)."""
+    n = len(data)
+    if n >= LIGHT_FROM:
+        return LIGHT, light.run(data, n, False)
+    scans = jpeg_file.find_scans(data)
+    if scans:
+        return JPEG, jpeg_file.encode(data, scans, mat_header_size(data))
+    if looks_like_text(data):
+        return TEXT, cm.run(data, n, False, True)
+    found = pulse.detect(data, mat_header_size(data))
+    if found:
+        return PULSE, encode_pulse(data, found)
+    found = detect_image(data)
+    if found:
+        return IMAGE, encode_image(data, found)
+    return BINARY, cm.run(data, n, False, False)
+
+
 def compress(data):
     n = len(data)
     if not n:
         return b""
-    found = pulse.detect(data, mat_header_size(data)) if n < LIGHT_FROM else None
-    if n >= LIGHT_FROM:
-        mode, payload = LIGHT, light.run(data, n, False)
-    elif found:
-        mode, payload = PULSE, encode_pulse(data, found)
-    elif looks_like_text(data):
-        mode, payload = TEXT, cm.run(data, n, False, True)
-    else:
-        found = detect_image(data)
-        if found:
-            mode, payload = IMAGE, encode_image(data, found)
-        else:
-            mode, payload = BINARY, cm.run(data, n, False, False)
+    mode, payload = choose(data)
     body = bytes([mode]) + put_varint(n) + payload
     return body if len(body) <= n else bytes([RAW]) + data
 
@@ -121,6 +109,8 @@ def decompress(enc):
         return light.run(enc[pos:], n, True)
     if mode == PULSE:
         return decode_pulse(enc, pos, n)
+    if mode == JPEG:
+        return jpeg_file.decode(enc, pos, n, mat_header_size)
     if mode == IMAGE:
         return decode_image(enc, pos, n)
     return cm.run(enc[pos:], n, True, mode == TEXT)

@@ -58,6 +58,30 @@ def cases(full):
         yield f"image width {w} clipped", bytes(min(255, max(0, int(a * 3 - 250))) for a in img)
     yield "Samp4 cut mid-row", S[3][:33333]
     yield "Samp4 without TIFF header", S[3][200:40000]
+    # JPEG codec: cuts at many places, flipped bits in headers, tables and scans, several images
+    J = S[2]
+    for n in (10060, 10241, 10300, 11000, 20001, 33333, 61173, 61174, 61175, 61365, 61400):
+        yield f"JPEG cut at {n}", J[:n]
+    for lo, hi in ((192, 440), (440, 9688), (9742, 9900), (10050, 10241), (10241, 12000), (61170, 61365)):
+        for t in range(5):
+            b = bytearray(J[:14000] if hi < 14000 else J)
+            b[rnd.randrange(lo, hi)] ^= 1 << rnd.randrange(8)
+            yield f"JPEG bit flip in {lo}..{hi} #{t}", bytes(b)
+    yield "bare JPEG tile", J[10050:30000]
+    yield "two tiles swapped", J[61176:65728] + J[10050:20000] + J[61176:63000]
+    u4 = lambda v: v.to_bytes(4, "little")
+    tile = J[10050:13000] + b"\xff\xd9"
+    for first in (True, False):                   # TIFF directory before / after the image data
+        sizes = [len(tile)] * 4 + [0] * 16
+        base = 8 if not first else 8 + 2 + 48 + 4 + 160
+        ifd = 8 if first else 8 + 4 * len(tile)
+        tab = ifd + 2 + 48 + 4
+        offs = [base + i * len(tile) for i in range(4)] + [0] * 16
+        ent = lambda t, c, v: t.to_bytes(2, "little") + b"\4\0" + u4(c) + u4(v)
+        d = b"\4\0" + ent(256, 1, 2560) + ent(322, 1, 512) + ent(324, 20, tab) + ent(325, 20, tab + 80) + u4(0)
+        d += b"".join(map(u4, offs + sizes))
+        yield f"TIFF directory first={first}", b"II*\0" + u4(ifd) + (d + tile * 4 if first else tile * 4 + d)
+    yield "fake markers", b"\xff\xd8\xff\xc0" * 500 + J[10050:10250] * 3
     yield "mixed", S[0][:4000] + S[2][192:30000] + S[3][:9000] + S[1][:9001]
     if full:
         M = 1 << 20
