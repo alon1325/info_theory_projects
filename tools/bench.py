@@ -17,18 +17,33 @@ def child(fn, a, b):
     return float(subprocess.run([sys.executable, "-c", CHILD, ROOT, fn, a, b], check=True, capture_output=True, text=True).stdout)
 
 
+REFERENCE = 0.39        # seconds for reference() on the development laptop (Ryzen 9 6900HS) at full speed
+
+
+def reference():
+    """Time a fixed pure-Python loop, to compare runs when the laptop is throttled or busy."""
+    t, s = time.perf_counter(), 0.0
+    for i in range(10 ** 7):
+        s += i * 0.5
+    return time.perf_counter() - t
+
+
 def main():
-    L, T = [], []
+    L, T, N = [], [], []
     with tempfile.TemporaryDirectory() as tmp:
         y, z = os.path.join(tmp, "y"), os.path.join(tmp, "z")
         for k in range(1, 5):
             x = os.path.join(ROOT, f"Samp{k}.bin")
+            before = reference()
             te, td = child("encode", x, y), child("decode", y, z)
+            slow = (before + reference()) / 2 / REFERENCE
             assert open(z, "rb").read() == open(x, "rb").read(), f"Samp{k} is not lossless"
             L.append(os.path.getsize(y))
             T.append(te + td)
-            print(f"Samp{k}: {L[-1]:6d} bytes  {L[-1]/657.28:5.1f}%  encode {te:.2f}s  decode {td:.2f}s")
-    print(f"Total: {sum(L)} bytes, {sum(L)/2629.12:.1f}% of original, slowest enc+dec {max(T):.2f}s")
+            N.append((te + td) / slow)
+            print(f"Samp{k}: {L[-1]:6d} bytes  {L[-1]/657.28:5.1f}%  encode {te:.2f}s  decode {td:.2f}s"
+                  f"  (machine {slow:.1f}x slower than reference: {N[-1]:.2f}s normalised)")
+    print(f"Total: {sum(L)} bytes, {sum(L)/2629.12:.1f}% of original, slowest enc+dec {max(T):.2f}s, normalised {max(N):.2f}s")
     if len(sys.argv) < 2:
         return
     if not os.path.exists(RES):
@@ -38,7 +53,7 @@ def main():
     rows = re.findall(r"^\| \d+ \|.*\| (\d+) \| [^|]*\| [^|]*\|$", open(RES, encoding="utf8").read(), re.M)
     gain = f"{100*(1-sum(L)/int(rows[-1])):.1f}%" if rows else "-"
     with open(RES, "a", encoding="utf8") as f:
-        f.write(f"| {len(rows)} | {sys.argv[1]} | " + " | ".join(map(str, L)) + f" | {sum(L)} | {gain} | {max(T):.1f}s |\n")
+        f.write(f"| {len(rows)} | {sys.argv[1]} | " + " | ".join(map(str, L)) + f" | {sum(L)} | {gain} | {max(N):.1f}s |\n")
     print("Gain over previous iteration:", gain)
 
 

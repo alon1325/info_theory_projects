@@ -50,6 +50,17 @@ def cases(full):
     yield "counts constant rows", le((i % 8) * 100 for i in range(6000))
     yield "counts small noise at 0", le(rnd.choice((0, 1, 2, 48, 96, 144, 1023)) for _ in range(6000))
     yield "Samp2 one big value", S[1][:30001] + b"\x00\x50" + S[1][30003:50000]
+    # MATLAB header template: near misses, other dates and lengths
+    from hujicomp.priors import mat_header, parse_mat_header
+    assert all(parse_mat_header(s) is not None for s in S)
+    for sec in (0, 59, 86400 * 59, 2 ** 31, 2 ** 32 - 1):
+        yield f"MAT header {sec}", mat_header(sec, 300) + rnd.randbytes(300)
+    for a, b in ((b"Dec 11", b"Dec 41"), (b"Sun", b"Mon"), (b"2022", b"1990"), (b"2022", b"9999"), (b"18:", b"1x:"),
+                 (b"Dec 11", "Déc 1".encode()), (b"Dec 11", b"Dec 01")):
+        yield f"MAT header {a} -> {b}", S[0][:700].replace(a, b, 1)
+    yield "MAT header only", S[0][:192]
+    yield "MAT header 65536 random", mat_header(5, 65536) + rnd.randbytes(65536)
+    yield "65536 random", rnd.randbytes(65536)
     # image codec: other widths, extreme values, cut rows
     import math
     for w in (17, 100, 777):

@@ -1,8 +1,14 @@
-"""File container: 1 mode byte, a length varint, then the payload of the chosen codec."""
+"""File container: 1 mode byte, the length, then the payload of the chosen codec.
+
+The mode byte also says whether a standard MATLAB header was replaced by its time stamp and
+whether the remaining length is 2^16 (the usual case for our files, then it is not stored).
+"""
 from . import cm, image, jpeg_file, light, pulse
+from .priors import MAT_SIZE, mat_header, parse_mat_header
 from .varint import get_varint, put_varint
 
 RAW, LIGHT, BINARY, TEXT, PULSE, IMAGE, JPEG = range(7)
+HAS_MAT, IS_64K = 0x80, 0x40      # flags in the mode byte
 LIGHT_FROM = 200_000            # inputs at least this long use the lighter model
 
 
@@ -90,27 +96,41 @@ def choose(data):
 
 
 def compress(data):
-    n = len(data)
-    if not n:
+    if not data:
         return b""
-    mode, payload = choose(data)
-    body = bytes([mode]) + put_varint(n) + payload
-    return body if len(body) <= n else bytes([RAW]) + data
+    flags, prefix, body = 0, b"", data
+    seconds = parse_mat_header(data)
+    if seconds is not None and len(data) > MAT_SIZE:
+        flags, prefix, body = HAS_MAT, seconds.to_bytes(4, "big"), data[MAT_SIZE:]
+    n = len(body)
+    if n == 1 << 16:
+        flags |= IS_64K
+    else:
+        prefix += put_varint(n)
+    mode, payload = choose(body)
+    out = bytes([mode | flags]) + prefix + payload
+    return out if len(out) <= len(data) else bytes([RAW]) + data
 
 
 def decompress(enc):
     if not enc:
         return b""
-    mode = enc[0]
+    mode, pos = enc[0] & 0x3F, 1
     if mode == RAW:
         return enc[1:]
-    n, pos = get_varint(enc, 1)
+    if enc[0] & HAS_MAT:
+        seconds, pos = int.from_bytes(enc[1:5], "big"), 5
+    n = 1 << 16
+    if not enc[0] & IS_64K:
+        n, pos = get_varint(enc, pos)
     if mode == LIGHT:
-        return light.run(enc[pos:], n, True)
-    if mode == PULSE:
-        return decode_pulse(enc, pos, n)
-    if mode == JPEG:
-        return jpeg_file.decode(enc, pos, n, mat_header_size)
-    if mode == IMAGE:
-        return decode_image(enc, pos, n)
-    return cm.run(enc[pos:], n, True, mode == TEXT)
+        body = light.run(enc[pos:], n, True)
+    elif mode == PULSE:
+        body = decode_pulse(enc, pos, n)
+    elif mode == JPEG:
+        body = jpeg_file.decode(enc, pos, n, mat_header_size)
+    elif mode == IMAGE:
+        body = decode_image(enc, pos, n)
+    else:
+        body = cm.run(enc[pos:], n, True, mode == TEXT)
+    return mat_header(seconds, n) + body if enc[0] & HAS_MAT else body
